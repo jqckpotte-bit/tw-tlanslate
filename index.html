@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台湾華語・拼音変換ツール</title>
+  <!-- 安定運用のため、動作確認後はCDN URLにバージョン番号を固定してもOKです -->
+  <script src="https://unpkg.com/pinyin-pro"></script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --sub: #475569;
+      --err: #dc2626;
+      --ok: #16a34a;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --surface: #1e293b;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --border: #334155;
+        --accent: #3b82f6;
+        --accent-hover: #2563eb;
+        --sub: #475569;
+        --err: #f87171;
+        --ok: #4ade80;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 1.5rem 1rem 3rem;
+      font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    h1 {
+      font-size: 1.35rem;
+      margin: 0 0 0.6rem;
+    }
+    .note {
+      font-size: 0.85rem;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.7rem 0.9rem;
+      margin: 0 0 1.2rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem;
+      margin-bottom: 1rem;
+    }
+    label.field-label {
+      display: block;
+      font-size: 0.88rem;
+      font-weight: 600;
+      margin-top: 0.8rem;
+    }
+    label.field-label:first-child {
+      margin-top: 0;
+    }
+    input[type="text"],
+    input[type="password"],
+    select,
+    textarea {
+      width: 100%;
+      margin-top: 0.3rem;
+      padding: 0.55rem 0.7rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 1rem;
+      font-family: inherit;
+    }
+    textarea {
+      resize: vertical;
+      min-height: 96px;
+    }
+    .row {
+      display: flex;
+      gap: 0.65rem;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-top: 0.65rem;
+    }
+    .inline-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    button {
+      padding: 0.55rem 1.05rem;
+      border: none;
+      border-radius: 6px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.93rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button.sub { background: var(--sub); font-weight: 500; }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    .controls-bar {
+      display: flex;
+      gap: 1rem;
+      align-items: center;
+      flex-wrap: wrap;
+      padding-bottom: 0.8rem;
+      margin-bottom: 0.8rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .controls-bar select {
+      width: auto;
+      margin-top: 0;
+      padding: 0.35rem 0.6rem;
+      font-size: 0.9rem;
+    }
+    .out-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 0.25rem;
+    }
+    .out-block + .out-block {
+      margin-top: 0.95rem;
+    }
+    #rubyOutput {
+      font-size: 1.5rem;
+      line-height: 2.35;
+      white-space: pre-wrap;
+      min-height: 2.2rem;
+    }
+    #rubyOutput.hide-pinyin {
+      line-height: 1.75;
+    }
+    #rubyOutput.hide-pinyin rt,
+    #rubyOutput.hide-pinyin rp {
+      display: none;
+    }
+    ruby { margin: 0 2px; }
+    rt {
+      font-size: 0.52em;
+      color: var(--accent);
+    }
+    #pinyinText {
+      white-space: pre-wrap;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.98rem;
+      min-height: 1.4rem;
+    }
+    #zhText {
+      white-space: pre-wrap;
+      font-size: 1.05rem;
+      min-height: 1.4rem;
+    }
+    #status {
+      min-height: 1.3rem;
+      font-size: 0.88rem;
+      margin-top: 0.5rem;
+    }
+    #status.err { color: var(--err); }
+    #status.ok { color: var(--ok); }
+    .hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 0.25rem;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>日本語 → 台湾華語（拼音付き）変換ツール</h1>
+    <p class="note">
+      個人情報や機密情報は入力しないでください（Gemini API無料枠では、入力内容が製品改善に利用される場合があります）。<br />
+      APIキーはこのブラウザ内からGemini APIへ直接送られ、このサイト側には保存されません。Gemini APIの利用は18歳以上が対象です（対象外の場合はAPI不要モードを使うか、保護者等に相談してください）。
+    </p>
+
+    <section class="card">
+      <label class="field-label" for="mode">モード</label>
+      <select id="mode">
+        <option value="ja2zh">日本語 → 台湾華語（繁體字）＋ 拼音（Gemini API使用）</option>
+        <option value="zh2py">台湾華語 / 中国語 → 拼音のみ（API不要）</option>
+      </select>
+
+      <div id="apiSection" style="margin-top: 0.8rem;">
+        <label class="field-label" for="apiKey">Gemini APIキー（利用者入力）</label>
+        <input id="apiKey" type="password" autocomplete="off" placeholder="APIキーを入力" />
+        <div class="row">
+          <label class="inline-check">
+            <input id="saveSession" type="checkbox" />
+            このタブを閉じるまで保持（sessionStorage）
+          </label>
+          <button id="clearKeyBtn" type="button" class="sub">キーを消去</button>
+        </div>
+
+        <label class="field-label" for="model">モデルID</label>
+        <input id="model" type="text" value="gemini-3.5-flash-lite" />
+      </div>
+
+      <label class="field-label" for="inputText">入力テキスト</label>
+      <textarea id="inputText" placeholder="今日はとても天気がいいですね。タクシーを呼びましょう。"></textarea>
+      <div class="hint">Ctrl + Enter（Macは Cmd + Enter）でも変換できます。</div>
+
+      <div class="row">
+        <button id="convertBtn" type="button">変換する</button>
+        <button id="copyZhBtn" type="button" class="sub">台湾華語をコピー</button>
+        <button id="copyPyBtn" type="button" class="sub">拼音をコピー</button>
+      </div>
+      <div id="status" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="card">
+      <div class="controls-bar">
+        <label class="inline-check">
+          <input id="showPinyin" type="checkbox" checked />
+          拼音を表示する
+        </label>
+
+        <label class="inline-check" for="toneType">
+          声調表記：
+          <select id="toneType">
+            <option value="symbol">通常表記（nǐ hǎo）</option>
+            <option value="num">数字表記（ni3 hao3）</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="out-block">
+        <div class="out-label">表示結果</div>
+        <div id="rubyOutput"></div>
+      </div>
+
+      <div class="out-block" id="pinyinBlock">
+        <div class="out-label">拼音テキスト</div>
+        <div id="pinyinText"></div>
+      </div>
+
+      <div class="out-block">
+        <div class="out-label">台湾華語（平文）</div>
+        <div id="zhText"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const SESSION_KEY = "tw_pinyin_user_gemini_api_key";
+    const modeEl = document.getElementById("mode");
+    const apiSection = document.getElementById("apiSection");
+    const apiKeyEl = document.getElementById("apiKey");
+    const saveSessionEl = document.getElementById("saveSession");
+    const clearKeyBtn = document.getElementById("clearKeyBtn");
+    const modelEl = document.getElementById("model");
+    const inputEl = document.getElementById("inputText");
+    const convertBtn = document.getElementById("convertBtn");
+    const showPinyinEl = document.getElementById("showPinyin");
+    const toneTypeEl = document.getElementById("toneType");
+    const statusEl = document.getElementById("status");
+    const rubyEl = document.getElementById("rubyOutput");
+    const pinyinBlockEl = document.getElementById("pinyinBlock");
+    const pyEl = document.getElementById("pinyinText");
+    const zhEl = document.getElementById("zhText");
+
+    let currentZh = "";
+    let statusTimer = null;
+
+    function showStatus(msg, isOk = false) {
+      clearTimeout(statusTimer);
+      statusEl.textContent = msg;
+      statusEl.className = msg ? (isOk ? "ok" : "err") : "";
+      if (isOk) {
+        statusTimer = setTimeout(() => {
+          statusEl.textContent = "";
+          statusEl.className = "";
+        }, 2000);
+      }
+    }
+
+    // sessionStorage が使えない環境でもエラーにならないよう保護
+    try {
+      const saved = sessionStorage.getItem(SESSION_KEY);
+      if (saved) {
+        apiKeyEl.value = saved;
+        saveSessionEl.checked = true;
+      }
+    } catch {}
+
+    function syncSessionStorage() {
+      try {
+        if (saveSessionEl.checked && apiKeyEl.value.trim()) {
+          sessionStorage.setItem(SESSION_KEY, apiKeyEl.value.trim());
+        } else {
+          sessionStorage.removeItem(SESSION_KEY);
+        }
+      } catch {}
+    }
+
+    saveSessionEl.addEventListener("change", syncSessionStorage);
+    apiKeyEl.addEventListener("input", syncSessionStorage);
+    clearKeyBtn.addEventListener("click", () => {
+      apiKeyEl.value = "";
+      saveSessionEl.checked = false;
+      try { sessionStorage.removeItem(SESSION_KEY); } catch {}
+      showStatus("APIキーを消去しました。", true);
+    });
+
+    modeEl.addEventListener("change", () => {
+      const needApi = modeEl.value === "ja2zh";
+      apiSection.classList.toggle("hidden", !needApi);
+      inputEl.placeholder = needApi
+        ? "今日はとても天気がいいですね。タクシーを呼びましょう。"
+        : "今天天氣真好，我們叫計程車吧。";
+    });
+
+    function applyPinyinVisibility() {
+      const visible = showPinyinEl.checked;
+      rubyEl.classList.toggle("hide-pinyin", !visible);
+      pinyinBlockEl.classList.toggle("hidden", !visible);
+    }
+
+    showPinyinEl.addEventListener("change", applyPinyinVisibility);
+
+    // pinyinPro.html() の出力から安全なタグだけを再構築して追加
+    function appendSafeRuby(container, rawHtml) {
+      const doc = new DOMParser().parseFromString(rawHtml, "text/html");
+      const allowed = new Set(["SPAN", "RUBY", "RT", "RP", "BR"]);
+
+      function cloneSafe(node) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          return document.createTextNode(node.textContent);
+        }
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          if (node.tagName === "SCRIPT" || node.tagName === "STYLE") {
+            return document.createDocumentFragment();
+          }
+          if (allowed.has(node.tagName)) {
+            const el = document.createElement(node.tagName);
+            node.childNodes.forEach((c) => el.appendChild(cloneSafe(c)));
+            return el;
+          }
+          const frag = document.createDocumentFragment();
+          node.childNodes.forEach((c) => frag.appendChild(cloneSafe(c)));
+          return frag;
+        }
+        return document.createDocumentFragment();
+      }
+
+      doc.body.childNodes.forEach((c) => container.appendChild(cloneSafe(c)));
+    }
+
+    function renderOutput(zh) {
+      zhEl.textContent = zh;
+      if (!zh) {
+        pyEl.textContent = "";
+        rubyEl.replaceChildren();
+        return;
+      }
+
+      const { pinyin, html } = window.pinyinPro;
+      const tone = toneTypeEl.value; // "symbol" または "num"
+      const lines = zh.split(/\r?\n/);
+
+      pyEl.textContent = lines
+        .map((line) => (line.trim() ? pinyin(line, { toneType: tone }) : ""))
+        .join("\n");
+
+      rubyEl.replaceChildren();
+      lines.forEach((line, idx) => {
+        if (idx > 0) rubyEl.appendChild(document.createElement("br"));
+        if (line) appendSafeRuby(rubyEl, html(line, { toneType: tone }));
+      });
+
+      applyPinyinVisibility();
+    }
+
+    toneTypeEl.addEventListener("change", () => {
+      if (currentZh && typeof window.pinyinPro !== "undefined") {
+        renderOutput(currentZh);
+      }
+    });
+
+    async function translateJaToTwZh(text, apiKey, model) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey
+        },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{
+              text: "あなたは日本語から台湾華語への翻訳ツールです。入力された日本語を、台湾で自然に使う語彙・表現（例：計程車、影片、軟體 など）と繁體字（正体字）で翻訳してください。簡体字は使わないでください。出力は台湾華語の本文のみとし、拼音・解説・前置き・括弧書きは含めないでください。"
+            }]
+          },
+          contents: [{ role: "user", parts: [{ text }] }]
+        })
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data?.error?.message || `HTTP ${res.status}`;
+        throw new Error(`APIエラー (${res.status}): ${msg}`);
+      }
+
+      const zh = data.candidates?.[0]?.content?.parts
+        ?.map((p) => p.text || "")
+        .join("")
+        .trim();
+      if (!zh) throw new Error("翻訳結果を取得できませんでした。");
+      return zh;
+    }
+
+    async function handleConvert() {
+      showStatus("");
+      const input = inputEl.value.trim();
+      if (!input) {
+        showStatus("テキストを入力してください。");
+        return;
+      }
+      if (typeof window.pinyinPro === "undefined") {
+        showStatus("pinyin-pro の読み込みに失敗しました。ネット接続を確認して再読み込みしてください。");
+        return;
+      }
+
+      convertBtn.disabled = true;
+      try {
+        let zh = input;
+        if (modeEl.value === "ja2zh") {
+          const apiKey = apiKeyEl.value.trim();
+          const model = modelEl.value.trim() || "gemini-3.5-flash-lite";
+          if (!apiKey) {
+            throw new Error("Gemini APIキーを入力するか、API不要モードに切り替えてください。");
+          }
+          showStatus("翻訳中...");
+          zh = await translateJaToTwZh(input, apiKey, model);
+          showStatus("変換しました。", true);
+        } else {
+          showStatus("拼音に変換しました。", true);
+        }
+
+        currentZh = zh;
+        renderOutput(currentZh);
+      } catch (err) {
+        showStatus(err.message || "変換中にエラーが発生しました。");
+      } finally {
+        convertBtn.disabled = false;
+      }
+    }
+
+    convertBtn.addEventListener("click", handleConvert);
+    inputEl.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        handleConvert();
+      }
+    });
+
+    async function copyText(text, label) {
+      if (!text) {
+        showStatus(`コピーする${label}がありません。`);
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+        showStatus(`${label}をコピーしました。`, true);
+      } catch {
+        showStatus("コピーに失敗しました（ブラウザの権限やHTTPS接続を確認してください）。");
+      }
+    }
+
+    document.getElementById("copyZhBtn").addEventListener("click", () => copyText(zhEl.textContent, "台湾華語"));
+    document.getElementById("copyPyBtn").addEventListener("click", () => copyText(pyEl.textContent, "拼音"));
+  </script>
+</body>
+</html>
